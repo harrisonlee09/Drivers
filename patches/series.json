@@ -149,6 +149,11 @@
     "summary": "Lower subgroupShuffle with a uniform index to a broadcast and serve equal source indices together, instead of a loop over every relative offset"
   },
   {
+    "file": "scripts/ir3_trivial_phi_chains.py",
+    "targets": ["android", "linux"],
+    "summary": "Backport Drivers PR #24 (indiesaudi, MIT) if Mesa lacks the equivalent upstream fix for references to removed IR3 phi nodes"
+  },
+  {
     "file": "nir/0001-nir-lower-explicit-io-keep-32bit-offset-wrap.patch",
     "targets": [
       "android",

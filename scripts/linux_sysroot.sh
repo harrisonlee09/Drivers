@@ -3,8 +3,8 @@ set -euo pipefail
 sysroot=$(realpath -m "$1")
 apt_root="$sysroot.apt"
 suite=noble
-mirror=http://ports.ubuntu.com/ubuntu-ports
-keyring=/usr/share/keyrings/ubuntu-archive-keyring.gpg
+mirror=https://ports.ubuntu.com/ubuntu-ports
+keyring=${UBUNTU_ARCHIVE_KEYRING:-/usr/share/keyrings/ubuntu-archive-keyring.gpg}
 packages=(
   libc6-dev libstdc++-13-dev linux-libc-dev libdrm-dev libwayland-dev wayland-protocols
   libx11-xcb-dev libxcb-dri3-dev libxcb-present-dev libxcb-randr0-dev libxcb-sync-dev

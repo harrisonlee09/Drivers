@@ -158,6 +158,14 @@ An unpromoted prerelease does not count, so the next build with the same version
   marks it the latest release in both repositories.
 - `check.yml` runs the version tests and applies the patch set to Mesa main on every push and pull request.
 
+On `harrisonlee09/Drivers`, a push to `main` that changes the build recipe, including a PR merge,
+builds the Android and Linux Onimusha drivers and uploads `DD-Turnip-Onimusha.zip`,
+`DD-Turnip-Emu-Onimusha.zip`, their SHA-256 files, and the corresponding source to Actions.
+Manual builds on this fork also produce artifacts only. The fork uses the Mesa commit in
+`patches/onimusha-mesa-ref`, which includes the IR3 phi-chain fix (`df84ca3`) and predates the
+`tu_program_state` change that conflicts with the Linux mesh shader patch. The shared Android/Linux
+patch series applies the original Drivers PR #24 backport only when Mesa lacks the equivalent fix.
+
 ```sh
 gh workflow run release.yml
 gh workflow run release.yml -f hotfix=true

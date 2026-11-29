@@ -17,10 +17,16 @@ jobs:
           persist-credentials: false
       - name: Version logic
         run: python3 -m unittest discover -s tests -v
-      - name: Patch set applies to Mesa main
+      - name: Patch set applies to the build target
+        env:
+          ONIMUSHA: ${{ github.repository == 'harrisonlee09/Drivers' }}
         run: |
           set -euo pipefail
-          scripts/fetch_mesa.sh mesa main
+          ref=main
+          if [[ "$ONIMUSHA" == true ]]; then
+            ref=$(cat patches/onimusha-mesa-ref)
+          fi
+          scripts/fetch_mesa.sh mesa "$ref"
           for target in android linux; do
             git -c advice.detachedHead=false clone -q --shared mesa "mesa-$target"
             python3 scripts/apply_patches.py "$target" "mesa-$target"

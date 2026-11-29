@@ -1,6 +1,12 @@
 name: DD-Turnip release
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/release.yml'
+      - 'patches/**'
+      - 'scripts/**'
   schedule:
     - cron: '0 12 * * 3'
   workflow_dispatch:
@@ -20,7 +26,8 @@ on:
 
 env:
   PRERELEASE: ${{ github.event_name == 'workflow_dispatch' && inputs.prerelease }}
-  PUBLISH: ${{ github.event_name != 'workflow_dispatch' || inputs.publish }}
+  ONIMUSHA: ${{ github.repository == 'harrisonlee09/Drivers' }}
+  PUBLISH: ${{ github.repository != 'harrisonlee09/Drivers' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.publish)) }}
 
 concurrency:
   group: dd-turnip-release
@@ -31,6 +38,7 @@ permissions:
 
 jobs:
   prepare:
+    if: github.repository == 'harrisonlee09/Drivers' && github.event_name != 'schedule' || github.repository != 'harrisonlee09/Drivers' && github.event_name != 'push'
     runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.version.outputs.version }}
@@ -52,6 +60,10 @@ jobs:
           HOTFIX: ${{ github.event_name == 'workflow_dispatch' && inputs.hotfix }}
         run: |
           set -euo pipefail
+          if [[ "$ONIMUSHA" == true ]]; then
+            python3 scripts/release_version.py false <<< '[]' | tee -a "$GITHUB_OUTPUT"
+            exit 0
+          fi
           gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" > releases.json
           python3 scripts/release_version.py "$HOTFIX" < releases.json | tee -a "$GITHUB_OUTPUT"
       - name: Refuse an existing tag
@@ -67,11 +79,16 @@ jobs:
             echo "::error::$TAG already exists"
             exit 1
           fi
-      - name: Latest Mesa main
+      - name: Resolve Mesa commit
         id: mesa
         run: |
           set -euo pipefail
-          echo "commit=$(scripts/fetch_mesa.sh mesa main)" >> "$GITHUB_OUTPUT"
+          ref=main
+          if [[ "$ONIMUSHA" == true ]]; then
+            ref=$(cat patches/onimusha-mesa-ref)
+          fi
+          commit=$(scripts/fetch_mesa.sh mesa "$ref")
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
           echo "version=$(tr -d '[:space:]' < mesa/VERSION)" >> "$GITHUB_OUTPUT"
       - name: Anything new for Turnip
         id: changed
@@ -149,10 +166,16 @@ jobs:
         run: |
           set -euo pipefail
           scripts/fetch_mesa.sh mesa "${{ needs.prepare.outputs.mesa_commit }}"
+          options=()
+          if [[ "$ONIMUSHA" == true ]]; then
+            options+=(--onimusha)
+          fi
           python3 scripts/package_bundle.py --version "${{ needs.prepare.outputs.version }}" \
             --mesa-commit "${{ needs.prepare.outputs.mesa_commit }}" \
-            --mesa-version "${{ needs.prepare.outputs.mesa_version }}" --mesa-src mesa
+            --mesa-version "${{ needs.prepare.outputs.mesa_version }}" --mesa-src mesa "${options[@]}"
+          (cd dist && sha256sum -c -- *.zip.sha256)
       - name: Release notes
+        if: env.ONIMUSHA != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -166,7 +189,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: env.PUBLISH != 'true'
         with:
-          name: release-${{ needs.prepare.outputs.tag }}
+          name: ${{ env.ONIMUSHA == 'true' && 'DD-Turnip-Onimusha' || format('release-{0}', needs.prepare.outputs.tag) }}
           path: |
             dist/
             notes.md
@@ -210,7 +233,7 @@ jobs:
 
   report:
     needs: [prepare, build, release]
-    if: always() && github.event_name == 'schedule'
+    if: always() && github.event_name == 'schedule' && github.repository != 'harrisonlee09/Drivers'
     runs-on: ubuntu-24.04
     permissions:
       issues: write
