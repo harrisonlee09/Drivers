@@ -106,12 +106,13 @@ def driver_meta(platform, version, mesa_version, mesa_commit, digest, api=None):
 
 def notice(tag, mesa_version, mesa_commit, source_tag=None, targets='for Android (android/) and Linux ARM64 (linux/)', url=CI_URL):
     source_tag = source_tag or tag
+    source = f'published with these drivers at {url}/{source_tag}' if url else 'included with these drivers'
     return f'''{tag}
 
 Turnip, the Mesa freedreno Vulkan driver, built from Mesa {mesa_version} at {mesa_commit}
 with the DD-Turnip patch set, {targets}.
 
-Source: {source_tag}-source.tar.xz, published with these drivers at {url}/{source_tag}
+Source: {source_tag}-source.tar.xz, {source}
 It holds Mesa at that commit (mesa/) and the patches and build scripts that produced them (drivers/).
 
 Licenses: Mesa is under the MIT license, with the exceptions its files name; its license texts are in
@@ -141,11 +142,14 @@ def write_zip(path, files):
     return digest
 
 
-def emu_files(version, mesa_version, mesa_commit, library, api, licenses):
-    tag = f'{EMU_PREFIX}{version}'
+def emu_files(version, mesa_version, mesa_commit, library, api, licenses, onimusha=False):
+    tag = 'DD-Turnip-Emu-Onimusha' if onimusha else f'{EMU_PREFIX}{version}'
     meta = emu_meta(version, mesa_version, mesa_commit, api)
-    text = notice(tag, mesa_version, mesa_commit, f'{PREFIX}{version}',
-                  'for Android emulators that load Adrenotools drivers', DRIVERS_URL)
+    if onimusha:
+        meta['name'] = f'{tag} v{version}'
+    source_tag = 'DD-Turnip-Onimusha' if onimusha else f'{PREFIX}{version}'
+    text = notice(tag, mesa_version, mesa_commit, source_tag,
+                  'for Android emulators that load Adrenotools drivers', None if onimusha else DRIVERS_URL)
     return {'meta.json': (json.dumps(meta, indent=2) + '\n').encode(), LIBRARY: library, 'NOTICE': text.encode(), **licenses}
 
 
@@ -173,6 +177,7 @@ def main():
     parser.add_argument('--dist', type=Path, default=Path('dist'))
     parser.add_argument('--mesa-src', type=Path, required=True)
     parser.add_argument('--recipe', default='HEAD')
+    parser.add_argument('--onimusha', action='store_true', help='name and label the artifact-only Onimusha packages')
     args = parser.parse_args()
     built = subprocess.run(['git', '-C', str(args.mesa_src), 'rev-parse', 'HEAD'], check=True, capture_output=True, text=True).stdout.strip()
     if built != args.mesa_commit:
@@ -181,6 +186,8 @@ def main():
         fail(f'bad version {args.version}')
 
     tag = f'{PREFIX}{args.version}'
+    bundle_name = 'DD-Turnip-Onimusha' if args.onimusha else tag
+    emu_name = 'DD-Turnip-Emu-Onimusha' if args.onimusha else f'{EMU_PREFIX}{args.version}'
     files = {}
     manifest = {
         'schemaVersion': 1,
@@ -197,6 +204,8 @@ def main():
             fail(f'{platform} was built from Mesa {built_from}, expected {args.mesa_commit}')
         digest, api = verify(platform, source / LIBRARY)
         meta = driver_meta(platform, args.version, args.mesa_version, args.mesa_commit, digest, api)
+        if args.onimusha:
+            meta['name'] = f'{bundle_name} v{args.version}'
         if platform == 'android':
             android_api = api
         files[f'{platform}/{LIBRARY}'] = (source / LIBRARY).read_bytes()
@@ -210,18 +219,18 @@ def main():
             'sha256': digest,
         }
     files['manifest.json'] = (json.dumps(manifest, indent=2) + '\n').encode()
-    text = notice(tag, args.mesa_version, args.mesa_commit)
+    text = notice(bundle_name, args.mesa_version, args.mesa_commit, url=None if args.onimusha else CI_URL)
     files['NOTICE'] = text.encode()
     licenses = license_files(args.mesa_src)
     files.update(licenses)
 
     args.dist.mkdir(parents=True, exist_ok=True)
-    bundle = args.dist / f'{tag}.zip'
+    bundle = args.dist / f'{bundle_name}.zip'
     digest = write_zip(bundle, files)
-    emu = args.dist / f'{EMU_PREFIX}{args.version}.zip'
+    emu = args.dist / f'{emu_name}.zip'
     emu_digest = write_zip(emu, emu_files(args.version, args.mesa_version, args.mesa_commit,
-                                          files[f'android/{LIBRARY}'], android_api, licenses))
-    source = source_archive(args.mesa_src, args.recipe, tag, text, args.dist)
+                                          files[f'android/{LIBRARY}'], android_api, licenses, args.onimusha))
+    source = source_archive(args.mesa_src, args.recipe, bundle_name, text, args.dist)
     for name in sorted(files):
         print(name)
     print(f'{bundle} {digest}')
